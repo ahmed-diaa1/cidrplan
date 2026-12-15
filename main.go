@@ -32,6 +32,11 @@ func main() {
 	}
 	flag.Parse()
 
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
+
 	path := *file
 	if path == "" && flag.NArg() > 0 {
 		path = flag.Arg(0)

@@ -56,6 +56,7 @@ lab         10.10.0.128/25   shared with the office block by mistake
 | `-new-bits` | 24 | size of the free blocks to look for |
 | `-reserved` | none | list the addresses a provider keeps inside each subnet: `aws`, `azure` or `gcp` |
 | `-limit` | 20 | how many free blocks to print |
+| `-version` | off | print the version and exit |
 
 ## What it works out
 
