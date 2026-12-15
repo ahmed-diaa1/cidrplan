@@ -1,0 +1,6 @@
+# Cairo office network plan
+office       10.10.0.0/24
+lab          10.10.0.128/25   shared with the office block by mistake
+vpn          10.10.2.0/24
+kubernetes   10.10.4.0/22
+management   10.10.8.0/24
