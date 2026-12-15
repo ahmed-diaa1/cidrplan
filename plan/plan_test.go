@@ -139,3 +139,49 @@ func TestReservedInMatchesProviderRules(t *testing.T) {
 		t.Error("expected an error for an unknown provider")
 	}
 }
+
+func TestFreeBlocksIPv6(t *testing.T) {
+	entries := mustParse(t, []string{
+		"site 2001:db8:0:1::/64",
+		"lab 2001:db8:0:2::/64",
+	})
+	free, err := FreeBlocks("2001:db8::/48", entries, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(free) != 65534 {
+		t.Fatalf("free = %d blocks, want 65534", len(free))
+	}
+	if free[0].CIDR != "2001:db8::/64" {
+		t.Errorf("first free = %s", free[0].CIDR)
+	}
+	if free[1].CIDR != "2001:db8:0:3::/64" {
+		t.Errorf("second free = %s, the allocated two should be skipped", free[1].CIDR)
+	}
+	if free[0].Hosts != -1 {
+		t.Errorf("IPv6 blocks should not pretend to have a usable host count, got %d", free[0].Hosts)
+	}
+}
+
+func TestFreeBlocksIPv6RefusesAnAbsurdSearch(t *testing.T) {
+	if _, err := FreeBlocks("2001:db8::/32", nil, 64); err == nil {
+		t.Fatal("a /32 to /64 search is four billion candidates and should be refused")
+	}
+	if _, err := FreeBlocks("2001:db8::/48", nil, 40); err == nil {
+		t.Fatal("expected an error for a prefix longer than the parent")
+	}
+}
+
+func TestFreeBlocksIPv4IgnoresIPv6Entries(t *testing.T) {
+	entries := mustParse(t, []string{
+		"office 10.0.0.0/25",
+		"v6 2001:db8::/48",
+	})
+	free, err := FreeBlocks("10.0.0.0/24", entries, 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(free) != 1 || free[0].CIDR != "10.0.0.128/25" {
+		t.Errorf("free = %+v", free)
+	}
+}

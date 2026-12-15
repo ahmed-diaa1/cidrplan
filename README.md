@@ -78,7 +78,9 @@ These are the documented rules at the time of writing. Providers change them, so
 
 ## Limits
 
-Free block search is IPv4 only. IPv6 free space is a different problem (the address space is large enough that "free" usually means "not yet routed", not "not in this file") and pretending otherwise would produce a long list of useless suggestions.
+Free block search works for both families, but an IPv6 search will not go wider than a million candidate blocks: a /32 asked for /64 subnets is four billion candidates, and that is a mistake in the question rather than something to grind through. It says so and asks for a longer prefix or a narrower parent.
+
+An IPv6 block has no usable-host count, so the column says "IPv6 block" instead of a number. The number would be 2^64 and it would mean nothing.
 
 The free block list only considers the allocations in the file. Anything allocated in reality but missing from the plan will be suggested as free, which is exactly the failure mode the tool is meant to catch, so keep the plan honest.
 
@@ -90,7 +92,7 @@ There is no notion of VLANs, routing domains or sites. Two allocations that over
 go test ./...
 ```
 
-The parser tests cover both separators, notes, comments and bad input. The analysis tests cover a nested overlap and its address count, neighbouring blocks that must not be reported, an IPv6 overlap, free block search on a full and a partially used parent, an impossible prefix length, the usable host count for /24 down to /32, and the provider reservation rules including an unknown provider.
+The parser tests cover both separators, notes, comments and bad input. The analysis tests cover a nested overlap and its address count, neighbouring blocks that must not be reported, an IPv6 overlap, free block search on a full and a partially used parent, an IPv6 search that skips the allocated blocks, a refused absurd IPv6 search, an impossible prefix length, the usable host count for /24 down to /32, and the provider reservation rules including an unknown provider.
 
 ## Licence
 

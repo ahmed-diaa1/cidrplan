@@ -4,6 +4,7 @@ package plan
 
 import (
 	"fmt"
+	"math/big"
 	"net"
 	"sort"
 	"strings"
@@ -160,15 +161,20 @@ func ip4(ip net.IP) uint32 {
 	return uint32(v[0])<<24 | uint32(v[1])<<16 | uint32(v[2])<<8 | uint32(v[3])
 }
 
-// FreeBlocks lists the /newBits blocks inside parent that no entry covers.
+// FreeBlocks lists the /newBits blocks inside parent that no entry covers. Both
+// address families are handled; IPv6 is dispatched to its own walk because the
+// arithmetic needs 128 bits.
 func FreeBlocks(parent string, entries []Entry, newBits int) ([]Block, error) {
-	_, pnet, err := net.ParseCIDR(parent)
+	ip, pnet, err := net.ParseCIDR(parent)
 	if err != nil {
 		return nil, err
 	}
+	if ip.To4() == nil {
+		return freeBlocks6(parent, entries, newBits)
+	}
 	pOnes, pBits := pnet.Mask.Size()
 	if pBits != 32 {
-		return nil, fmt.Errorf("free block search is IPv4 only")
+		return nil, fmt.Errorf("%s is not an IPv4 or IPv6 block", parent)
 	}
 	if newBits < pOnes || newBits > 32 {
 		return nil, fmt.Errorf("new prefix length %d does not fit inside %s", newBits, parent)
@@ -267,4 +273,61 @@ func ReservedIn(provider, cidr string) ([]string, error) {
 	default:
 		return nil, fmt.Errorf("unknown provider %q (aws, azure, gcp)", provider)
 	}
+}
+
+// maxCandidates keeps a free block search from turning into a billion iteration
+// loop. A /48 asked for /64 blocks is 65,536 candidates, which is fine; a /32
+// asked for /64 is four billion, which is a mistake in the request.
+const maxCandidates = 1 << 20
+
+// freeBlocks6 walks an IPv6 parent with 128-bit arithmetic.
+func freeBlocks6(parent string, entries []Entry, newBits int) ([]Block, error) {
+	_, pnet, err := net.ParseCIDR(parent)
+	if err != nil {
+		return nil, err
+	}
+	pOnes, pBits := pnet.Mask.Size()
+	if pBits != 128 {
+		return nil, fmt.Errorf("%s is not an IPv6 block", parent)
+	}
+	if newBits < pOnes || newBits > 128 {
+		return nil, fmt.Errorf("new prefix length %d does not fit inside %s", newBits, parent)
+	}
+	count := new(big.Int).Lsh(big.NewInt(1), uint(newBits-pOnes))
+	if count.Cmp(big.NewInt(maxCandidates)) > 0 {
+		return nil, fmt.Errorf("%s would need %s candidate blocks at /%d; use a longer prefix or a narrower parent",
+			parent, count.String(), newBits)
+	}
+
+	base := new(big.Int).SetBytes(pnet.IP.To16())
+	step := new(big.Int).Lsh(big.NewInt(1), uint(128-newBits))
+	mask := net.CIDRMask(newBits, 128)
+
+	var used []*net.IPNet
+	for _, e := range entries {
+		n := e.net
+		if n == nil {
+			_, parsed, err := net.ParseCIDR(e.CIDR)
+			if err != nil || parsed.IP.To4() != nil {
+				continue
+			}
+			n = parsed
+		}
+		if n.IP.To4() != nil {
+			continue
+		}
+		used = append(used, n)
+	}
+
+	var free []Block
+	candidate := new(big.Int).Set(base)
+	for i := int64(0); i < count.Int64(); i++ {
+		raw := candidate.FillBytes(make([]byte, 16))
+		network := &net.IPNet{IP: net.IP(raw), Mask: mask}
+		if !overlapsAny(network, used) {
+			free = append(free, Block{CIDR: network.String(), Hosts: -1})
+		}
+		candidate.Add(candidate, step)
+	}
+	return free, nil
 }

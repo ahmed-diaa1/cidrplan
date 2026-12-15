@@ -120,7 +120,11 @@ func main() {
 				fmt.Printf("  ... %d more\n", len(free)-shown)
 				break
 			}
-			fmt.Printf("  %-20s %d usable addresses\n", b.CIDR, b.Hosts)
+			if b.Hosts < 0 {
+				fmt.Printf("  %-20s IPv6 block\n", b.CIDR)
+			} else {
+				fmt.Printf("  %-20s %d usable addresses\n", b.CIDR, b.Hosts)
+			}
 			shown++
 		}
 	}
